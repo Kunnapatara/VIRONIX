@@ -1,18 +1,44 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const videos = pgTable("videos", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  script: text("script").notNull(),
+  viralScore: integer("viral_score").notNull(),
+  status: text("status").notNull().default("pending"), // pending, rendering, ready, uploading, uploaded, failed
+  videoUrl: text("video_url"),
+  hookUsed: text("hook_used"),
+  puzzleUsed: text("puzzle_used"),
+  commentBaitUsed: text("comment_bait_used"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const trends = pgTable("trends", {
+  id: serial("id").primaryKey(),
+  hook: text("hook").notNull(),
+  puzzleStyle: text("puzzle_style").notNull(),
+  captionFormat: text("caption_format").notNull(),
+  score: integer("score").notNull().default(90),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const insertVideoSchema = createInsertSchema(videos).omit({ id: true, createdAt: true });
+export const insertTrendSchema = createInsertSchema(trends).omit({ id: true });
+
+export type Video = typeof videos.$inferSelect;
+export type InsertVideo = z.infer<typeof insertVideoSchema>;
+
+export type Trend = typeof trends.$inferSelect;
+export type InsertTrend = z.infer<typeof insertTrendSchema>;
+
+export type VideoResponse = Video;
+export type TrendResponse = Trend;
+
+export interface AnalyticsResponse {
+  totalVideos: number;
+  bestViralScore: number;
+  videosReady: number;
+  videosUploaded: number;
+  uploadQueue: number;
+}

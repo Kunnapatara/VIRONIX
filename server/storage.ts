@@ -1,38 +1,75 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import {
+  videos,
+  trends,
+  type InsertVideo,
+  type VideoResponse,
+  type InsertTrend,
+  type TrendResponse,
+} from "@shared/schema";
+import { eq, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getVideos(): Promise<VideoResponse[]>;
+  createVideo(video: InsertVideo): Promise<VideoResponse>;
+  updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse>;
+  getUploadQueue(): Promise<VideoResponse[]>;
+  getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number }>;
+  getTrends(): Promise<TrendResponse[]>;
+  createTrend(trend: InsertTrend): Promise<TrendResponse>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getVideos(): Promise<VideoResponse[]> {
+    return await db.select().from(videos).orderBy(desc(videos.createdAt));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async createVideo(video: InsertVideo): Promise<VideoResponse> {
+    const [created] = await db.insert(videos).values(video).returning();
+    return created;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse> {
+    const updateData: any = { status };
+    if (videoUrl) updateData.videoUrl = videoUrl;
+    const [updated] = await db.update(videos).set(updateData).where(eq(videos.id, id)).returning();
+    return updated;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async getUploadQueue(): Promise<VideoResponse[]> {
+    return await db.select().from(videos).where(eq(videos.status, "ready")).orderBy(desc(videos.createdAt));
+  }
+
+  async getAnalytics() {
+    const allVideos = await db.select().from(videos);
+    
+    let bestViralScore = 0;
+    let videosReady = 0;
+    let videosUploaded = 0;
+    
+    for (const v of allVideos) {
+      if (v.viralScore > bestViralScore) bestViralScore = v.viralScore;
+      if (v.status === 'ready') videosReady++;
+      if (v.status === 'uploaded') videosUploaded++;
+    }
+    
+    return {
+      totalVideos: allVideos.length,
+      bestViralScore,
+      videosReady,
+      videosUploaded,
+      uploadQueue: videosReady,
+    };
+  }
+
+  async getTrends(): Promise<TrendResponse[]> {
+    return await db.select().from(trends).orderBy(desc(trends.score));
+  }
+
+  async createTrend(trend: InsertTrend): Promise<TrendResponse> {
+    const [created] = await db.insert(trends).values(trend).returning();
+    return created;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
