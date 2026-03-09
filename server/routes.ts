@@ -5,7 +5,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import { generatePsychologicalScript, regenerateHook, regeneratePuzzle, regenerateEmotionalMoment, regenerateCommentBait } from "./script_generator_v2";
 import { calculateAdvancedViralScore, calculateFinalViralScore } from "./viral_ai_brain";
-import { renderVideoFFmpeg, getVideoPath } from "./video_renderer";
+import { renderVideoFFmpeg } from "./video_renderer";
 import { generateSubtitles } from "./subtitle_engine";
 import { existsSync, statSync } from "fs";
 
@@ -27,7 +27,6 @@ export async function registerRoutes(
     try {
       const input = api.videos.generate.input?.parse(req.body) || { count: 100 };
       
-      // Prevent multiple simultaneous generations
       if (generationInProgress) {
         return res.status(400).json({ message: "Generation already in progress" });
       }
@@ -37,8 +36,6 @@ export async function registerRoutes(
       const target = input.count;
 
       res.status(200).json({ message: `Starting generation of ${target} videos` });
-
-      // Run generation in background
       startGenerationPipeline(target);
     } catch (err) {
       generationInProgress = false;
@@ -57,10 +54,7 @@ export async function registerRoutes(
     for (const v of queue) {
       await storage.updateVideoStatus(v.id, "uploading");
     }
-    
-    // Simulate uploading in background
     simulateUploading();
-    
     res.status(200).json({ message: `Started uploading ${queue.length} videos` });
   });
 
@@ -79,17 +73,16 @@ export async function registerRoutes(
     res.json(trendsList);
   });
   
-  // Seed the DB if it's empty
-  await seedDatabase();
+  // Seed the DB if it's empty, but don't crash if it fails
+  try {
+    await seedDatabase();
+  } catch (error) {
+    console.warn("⚠️ Database seeding skipped or failed:", error instanceof Error ? error.message : error);
+  }
 
   return httpServer;
 }
 
-/**
- * AUTONOMOUS VIRAL VIDEO FACTORY PIPELINE
- * Implements advanced retry logic: regenerate components until score >= 90
- * Retry until we have 100 videos with score >= 90
- */
 async function startGenerationPipeline(targetCount: number) {
   const existingVideos = await storage.getVideos();
   let generated = existingVideos.length;
@@ -97,74 +90,39 @@ async function startGenerationPipeline(targetCount: number) {
     ? Math.max(...existingVideos.map(v => v.id!)) + 1 
     : 1;
 
-  console.log(`[Viral Factory] Starting generation. Current: ${generated}/${targetCount}`);
-
   while (generated < targetCount && !generationCancelled) {
     try {
       let attempts = 0;
-      const maxAttempts = 15; // Retry up to 15 times
+      const maxAttempts = 15;
       let viralScore = 0;
       let scriptData: any = null;
 
-      // RETRY LOOP: Keep regenerating until score >= 90
       while (attempts < maxAttempts && viralScore < 90) {
-        // Step 1: Generate psychological script
         scriptData = generatePsychologicalScript();
-        
-        // Step 2: Analyze with Viral AI Brain
         const brainAnalysis = calculateAdvancedViralScore(
           scriptData.fullScript,
           scriptData.hook,
           scriptData.puzzle,
-          75 // trend relevance baseline
+          scriptData.commentBait,
+          75
         );
-
-        // Step 3: Calculate final viral score
         viralScore = calculateFinalViralScore(brainAnalysis);
         attempts++;
 
         if (viralScore < 90) {
-          // COMPONENT REGENERATION: Try different combinations
           const componentToRegenerate = attempts % 4;
-          
-          if (componentToRegenerate === 0) {
-            scriptData.hook = regenerateHook(scriptData.hook);
-            console.log(`[Viral Factory] [Retry ${attempts}] Regenerated hook. Score was ${viralScore}`);
-          } else if (componentToRegenerate === 1) {
-            scriptData.puzzle = regeneratePuzzle(scriptData.puzzle);
-            console.log(`[Viral Factory] [Retry ${attempts}] Regenerated puzzle. Score was ${viralScore}`);
-          } else if (componentToRegenerate === 2) {
-            scriptData.emotionalMoment = regenerateEmotionalMoment(scriptData.emotionalMoment);
-            console.log(`[Viral Factory] [Retry ${attempts}] Regenerated emotional moment. Score was ${viralScore}`);
-          } else {
-            scriptData.commentBait = regenerateCommentBait(scriptData.commentBait);
-            console.log(`[Viral Factory] [Retry ${attempts}] Regenerated comment bait. Score was ${viralScore}`);
-          }
+          if (componentToRegenerate === 0) scriptData.hook = regenerateHook(scriptData.hook);
+          else if (componentToRegenerate === 1) scriptData.puzzle = regeneratePuzzle(scriptData.puzzle);
+          else if (componentToRegenerate === 2) scriptData.emotionalMoment = regenerateEmotionalMoment(scriptData.emotionalMoment);
+          else scriptData.commentBait = regenerateCommentBait(scriptData.commentBait);
 
-          // Rebuild script after component change
-          scriptData.fullScript = `${scriptData.hook}
-
-${scriptData.curiosityBuilder}
-
-${scriptData.puzzle}
-
-${scriptData.emotionalMoment}
-
-${scriptData.commentBait}
-
-${scriptData.hook}`;
-
-          await new Promise(r => setTimeout(r, 100)); // Small delay
+          scriptData.fullScript = `${scriptData.hook}\n\n${scriptData.curiosityBuilder}\n\n${scriptData.puzzle}\n\n${scriptData.emotionalMoment}\n\n${scriptData.commentBait}\n\n${scriptData.hook}`;
+          await new Promise(r => setTimeout(r, 100));
         }
       }
 
-      // If we failed to get score >= 90 after 15 attempts, skip
-      if (viralScore < 90) {
-        console.log(`[Viral Factory] Failed to reach 90+ score after ${maxAttempts} attempts. Skipping.`);
-        continue;
-      }
+      if (viralScore < 90) continue;
 
-      // Step 4: Save to database with rendering status
       const video = await storage.createVideo({
         title: `Viral Cat Puzzle #${nextVideoId}`,
         script: scriptData.fullScript,
@@ -175,16 +133,12 @@ ${scriptData.hook}`;
         commentBaitUsed: scriptData.commentBait,
       });
 
-      console.log(`[Viral Factory] ✅ APPROVED Video ${video.id}: Viral Score = ${viralScore} (after ${attempts} attempts)`);
-
-      // Step 5: Generate subtitles
       try {
         generateSubtitles(scriptData.fullScript, video.id!);
       } catch (err) {
         console.error(`[Viral Factory] Subtitle generation error:`, err);
       }
 
-      // Step 6: Render video with FFmpeg
       try {
         const videoPath = await renderVideoFFmpeg(
           {
@@ -197,24 +151,18 @@ ${scriptData.hook}`;
           video.id!
         );
 
-        // Validate file exists and is valid
         if (existsSync(videoPath)) {
           const stat = statSync(videoPath);
-          if (stat.size > 100000) { // At least 100KB
-            // Step 7: Update status to ready
+          if (stat.size > 100000) {
             await storage.updateVideoStatus(video.id!, "ready", videoPath);
             generated++;
             nextVideoId++;
-            console.log(`[Viral Factory] Video ${video.id} ready for upload. Progress: ${generated}/${targetCount}`);
-          } else {
-            console.log(`[Viral Factory] Video ${video.id} file validation failed.`);
           }
         }
       } catch (renderError) {
         console.error(`[Viral Factory] Render error for video ${video.id}:`, renderError);
       }
 
-      // Delay between videos
       await new Promise(r => setTimeout(r, 500));
     } catch (err) {
       console.error("[Viral Factory] Error:", err);
@@ -223,9 +171,6 @@ ${scriptData.hook}`;
   }
 
   generationInProgress = false;
-  if (!generationCancelled) {
-    console.log(`[Viral Factory] ✅ FACTORY COMPLETE! Generated ${generated} videos.`);
-  }
 }
 
 async function simulateUploading() {
@@ -236,7 +181,7 @@ async function simulateUploading() {
     
     if (uploading) {
       await storage.updateVideoStatus(uploading.id, "uploaded");
-      setTimeout(processNext, 1000); // 1 sec to upload
+      setTimeout(processNext, 1000);
     }
   };
   processNext();

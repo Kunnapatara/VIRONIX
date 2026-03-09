@@ -7,8 +7,7 @@ import {
   type InsertTrend,
   type TrendResponse,
 } from "@shared/schema";
-import { eq, desc, sql } from "drizzle-orm";
-import { statSync } from "fs";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
   getVideos(): Promise<VideoResponse[]>;
@@ -22,15 +21,18 @@ export interface IStorage {
 
 export class DatabaseStorage implements IStorage {
   async getVideos(): Promise<VideoResponse[]> {
+    if (!db) return [];
     return await db.select().from(videos).orderBy(desc(videos.createdAt));
   }
 
   async createVideo(video: InsertVideo): Promise<VideoResponse> {
+    if (!db) throw new Error("Database not connected");
     const [created] = await db.insert(videos).values(video).returning();
     return created;
   }
 
   async updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse> {
+    if (!db) throw new Error("Database not connected");
     const updateData: any = { status };
     if (videoUrl) updateData.videoUrl = videoUrl;
     const [updated] = await db.update(videos).set(updateData).where(eq(videos.id, id)).returning();
@@ -38,10 +40,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUploadQueue(): Promise<VideoResponse[]> {
+    if (!db) return [];
     return await db.select().from(videos).where(eq(videos.status, "ready")).orderBy(desc(videos.createdAt));
   }
 
   async getAnalytics() {
+    if (!db) return { totalVideos: 0, bestViralScore: 0, videosReady: 0, videosUploaded: 0, uploadQueue: 0, averageScore: 0 };
+    
     const allVideos = await db.select().from(videos);
     
     let bestViralScore = 0;
@@ -69,10 +74,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getTrends(): Promise<TrendResponse[]> {
+    if (!db) return [];
     return await db.select().from(trends).orderBy(desc(trends.score));
   }
 
   async createTrend(trend: InsertTrend): Promise<TrendResponse> {
+    if (!db) throw new Error("Database not connected");
     const [created] = await db.insert(trends).values(trend).returning();
     return created;
   }
