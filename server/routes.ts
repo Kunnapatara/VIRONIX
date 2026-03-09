@@ -3,6 +3,14 @@ import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
+import { generateScript } from "./script_generator";
+import { calculateViralScore } from "./viral_score_engine";
+import { renderVideoFFmpeg, getVideoPath } from "./video_renderer";
+import { existsSync, statSync } from "fs";
+
+// Track ongoing generation tasks
+let generationInProgress = false;
+let generationCancelled = false;
 
 export async function registerRoutes(
   httpServer: Server,
@@ -17,29 +25,22 @@ export async function registerRoutes(
   app.post(api.videos.generate.path, async (req, res) => {
     try {
       const input = api.videos.generate.input?.parse(req.body) || { count: 100 };
-      const target = input.count;
       
-      let count = 0;
-      for (let i = 0; i < target; i++) {
-        const score = Math.floor(Math.random() * 11) + 90; // 90 to 100
-        
-        await storage.createVideo({
-          title: `Viral Cat Puzzle #${Math.floor(Math.random() * 10000)}`,
-          script: `WAIT... THIS CAT IS LYING! \n\nOnly 1% of people can solve this puzzle. \n\n[Cat says: I have 3 fish. I ate 1. How many are left?]\n\nCOMMENT YOUR ANSWER! \n\nWAIT... THIS CAT IS LYING!`,
-          viralScore: score,
-          status: "pending",
-          hookUsed: "WAIT... THIS CAT IS LYING",
-          puzzleUsed: "Math logic puzzle",
-          commentBaitUsed: "COMMENT YOUR ANSWER",
-        });
-        count++;
+      // Prevent multiple simultaneous generations
+      if (generationInProgress) {
+        return res.status(400).json({ message: "Generation already in progress" });
       }
-      
-      // Start background rendering simulation
-      simulateRendering();
 
-      res.status(200).json({ message: `Started generating ${count} videos` });
+      generationInProgress = true;
+      generationCancelled = false;
+      const target = input.count;
+
+      res.status(200).json({ message: `Starting generation of ${target} videos` });
+
+      // Run generation in background
+      startGenerationPipeline(target);
     } catch (err) {
+      generationInProgress = false;
       if (err instanceof z.ZodError) {
         return res.status(400).json({
           message: err.errors[0].message,
@@ -56,7 +57,7 @@ export async function registerRoutes(
       await storage.updateVideoStatus(v.id, "uploading");
     }
     
-    // Simulate uploading
+    // Simulate uploading in background
     simulateUploading();
     
     res.status(200).json({ message: `Started uploading ${queue.length} videos` });
@@ -83,27 +84,99 @@ export async function registerRoutes(
   return httpServer;
 }
 
-// Background simulation workers
-async function simulateRendering() {
-  const processNext = async () => {
-    const videosList = await storage.getVideos();
-    const pending = videosList.find(v => v.status === "pending" || v.status === "rendering");
-    
-    if (pending) {
-      if (pending.status === "pending") {
-        await storage.updateVideoStatus(pending.id, "rendering");
-        setTimeout(processNext, 2000); // 2 seconds to "render"
-      } else if (pending.status === "rendering") {
-        await storage.updateVideoStatus(pending.id, "ready", `https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4`); // sample url
-        setTimeout(processNext, 500); // go to next immediately
+/**
+ * Main pipeline: Generate scripts, score them, and render videos
+ * Retry until we have 100 videos with score >= 90
+ */
+async function startGenerationPipeline(targetCount: number) {
+  const existingVideos = await storage.getVideos();
+  let generated = existingVideos.length;
+  let nextVideoId = existingVideos.length > 0 
+    ? Math.max(...existingVideos.map(v => v.id!)) + 1 
+    : 1;
+
+  console.log(`[Pipeline] Starting generation. Current: ${generated}/${targetCount}`);
+
+  while (generated < targetCount && !generationCancelled) {
+    try {
+      // Step 1: Generate script
+      const scriptData = generateScript();
+      
+      // Step 2: Calculate viral score
+      const scoreResult = calculateViralScore(
+        scriptData.script,
+        scriptData.hook,
+        scriptData.puzzle,
+        scriptData.commentBait
+      );
+
+      // Step 3: If score < 90, discard and retry
+      if (scoreResult.score < 90) {
+        console.log(`[Pipeline] Score too low (${scoreResult.score}), retrying...`);
+        continue;
       }
+
+      // Step 4: Save to database with pending status
+      const video = await storage.createVideo({
+        title: `Viral Cat Puzzle #${nextVideoId}`,
+        script: scriptData.script,
+        viralScore: scoreResult.score,
+        status: "rendering",
+        hookUsed: scriptData.hook,
+        puzzleUsed: scriptData.puzzle,
+        commentBaitUsed: scriptData.commentBait,
+      });
+
+      console.log(`[Pipeline] Rendering video ${video.id}: score=${scoreResult.score}`);
+
+      // Step 5: Render video with FFmpeg
+      try {
+        const videoPath = await renderVideoFFmpeg(
+          {
+            title: video.title,
+            script: scriptData.script,
+            hook: scriptData.hook,
+            puzzle: scriptData.puzzle,
+            commentBait: scriptData.commentBait,
+          },
+          video.id!
+        );
+
+        // Validate file exists and is valid
+        if (existsSync(videoPath)) {
+          const stat = statSync(videoPath);
+          if (stat.size > 100000) { // At least 100KB
+            // Step 6: Update status to ready
+            await storage.updateVideoStatus(video.id!, "ready", videoPath);
+            generated++;
+            nextVideoId++;
+            console.log(`[Pipeline] Video ${video.id} ready. Progress: ${generated}/${targetCount}`);
+          } else {
+            console.log(`[Pipeline] Video ${video.id} too small, retrying...`);
+          }
+        }
+      } catch (renderError) {
+        console.error(`[Pipeline] Render error for video ${video.id}:`, renderError);
+        // Continue to next iteration
+      }
+
+      // Small delay between renders to avoid overwhelming system
+      await new Promise(r => setTimeout(r, 500));
+    } catch (err) {
+      console.error("[Pipeline] Error:", err);
+      await new Promise(r => setTimeout(r, 1000));
     }
-  };
-  processNext();
+  }
+
+  generationInProgress = false;
+  if (!generationCancelled) {
+    console.log(`[Pipeline] Completed! Generated ${generated} videos.`);
+  }
 }
 
 async function simulateUploading() {
   const processNext = async () => {
+    if (generationCancelled) return;
     const videosList = await storage.getVideos();
     const uploading = videosList.find(v => v.status === "uploading");
     

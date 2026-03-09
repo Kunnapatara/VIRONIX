@@ -8,13 +8,14 @@ import {
   type TrendResponse,
 } from "@shared/schema";
 import { eq, desc, sql } from "drizzle-orm";
+import { statSync } from "fs";
 
 export interface IStorage {
   getVideos(): Promise<VideoResponse[]>;
   createVideo(video: InsertVideo): Promise<VideoResponse>;
   updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse>;
   getUploadQueue(): Promise<VideoResponse[]>;
-  getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number }>;
+  getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number; averageScore: number }>;
   getTrends(): Promise<TrendResponse[]>;
   createTrend(trend: InsertTrend): Promise<TrendResponse>;
 }
@@ -46,12 +47,16 @@ export class DatabaseStorage implements IStorage {
     let bestViralScore = 0;
     let videosReady = 0;
     let videosUploaded = 0;
-    
+    let totalScore = 0;
+
     for (const v of allVideos) {
       if (v.viralScore > bestViralScore) bestViralScore = v.viralScore;
       if (v.status === 'ready') videosReady++;
       if (v.status === 'uploaded') videosUploaded++;
+      totalScore += v.viralScore;
     }
+    
+    const averageScore = allVideos.length > 0 ? Math.round(totalScore / allVideos.length) : 0;
     
     return {
       totalVideos: allVideos.length,
@@ -59,6 +64,7 @@ export class DatabaseStorage implements IStorage {
       videosReady,
       videosUploaded,
       uploadQueue: videosReady,
+      averageScore,
     };
   }
 

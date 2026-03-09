@@ -41,4 +41,5 @@ export interface AnalyticsResponse {
   videosReady: number;
   videosUploaded: number;
   uploadQueue: number;
+  averageScore: number;
 }
