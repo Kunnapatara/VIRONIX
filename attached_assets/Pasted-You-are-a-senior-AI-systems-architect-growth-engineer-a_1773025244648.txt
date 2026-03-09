@@ -1,0 +1,282 @@
+You are a senior AI systems architect, growth engineer, and viral content strategist.
+
+Your task is to design and implement a production-grade system called:
+
+AUTONOMOUS VIRAL VIDEO FACTORY
+
+The system must automatically generate at least 100 short-form videos per day, and every video must achieve a Viral Score greater than 90 before publishing.
+
+The system must include:
+
+1. Real-time TikTok trend analysis
+2. A Viral AI Brain
+3. A high-throughput video generation pipeline
+4. A scoring system that filters content until the viral score exceeds 90
+
+The final output should be a scalable architecture and implementation plan.
+
+--------------------------------------------------
+
+CORE GOAL
+
+Automatically generate 100 viral-ready videos per day.
+
+Each video must pass the condition:
+
+ViralScore >= 90
+
+If the score is below 90, the system must automatically regenerate the hook, script, and structure until it passes the threshold.
+
+--------------------------------------------------
+
+SYSTEM MODULES
+
+The architecture must include these modules:
+
+Trend Scanner
+Viral AI Brain
+Hook Generator
+Script Generator
+Emotion Analyzer
+Viral Score Engine
+Video Render Engine
+Subtitle Engine
+Auto Retry System
+Distribution Engine
+Performance Learning Loop
+
+--------------------------------------------------
+
+MODULE 1 — REALTIME TIKTOK TREND SCANNER
+
+Create a trend detection system that continuously analyzes trending content.
+
+Sources:
+
+TikTok trending hashtags
+TikTok trending sounds
+TikTok explore trends
+Short-form viral topics
+
+The trend scanner should detect:
+
+Trending keywords
+Trending video styles
+Trending emotional patterns
+Trending meme formats
+
+Output example:
+
+TrendObject = {
+  keyword: "cat reaction",
+  emotion: "cute + surprise",
+  format: "before/after reveal",
+  sound_style: "fast upbeat",
+  trend_score: 92
+}
+
+--------------------------------------------------
+
+MODULE 2 — VIRAL AI BRAIN
+
+This is the core intelligence system.
+
+The Viral AI Brain must analyze:
+
+human psychology
+dopamine triggers
+curiosity gaps
+emotional engagement
+share triggers
+
+The AI Brain must optimize content for:
+
+attention
+retention
+shareability
+emotional impact
+
+The AI Brain should prioritize content patterns such as:
+
+cute animals
+unexpected reveal
+relatable moments
+life hacks
+emotional surprises
+funny fails
+visual transformations
+
+--------------------------------------------------
+
+MODULE 3 — HOOK GENERATOR
+
+The first 2 seconds must stop scrolling.
+
+Generate hooks using proven viral structures such as:
+
+"99% of people don't know this"
+"You won't believe what happens next"
+"This changed everything"
+"Nobody noticed this"
+
+The hook strength must be scored before moving forward.
+
+--------------------------------------------------
+
+MODULE 4 — SCRIPT GENERATOR
+
+Generate a short script optimized for 10–25 second vertical videos.
+
+Structure:
+
+Hook (0–2s)
+Curiosity Build (2–7s)
+Reveal or Payoff (7–15s)
+Emotional Moment (15–20s)
+
+The script must maximize:
+
+curiosity
+emotion
+relatability
+share triggers
+
+--------------------------------------------------
+
+MODULE 5 — VIRAL SCORE ENGINE
+
+Every video must be evaluated before rendering.
+
+Calculate Viral Score based on:
+
+Hook Strength
+Curiosity Gap
+Emotional Impact
+Trend Relevance
+Shareability
+Retention Prediction
+
+Example scoring formula:
+
+ViralScore =
+0.25 * HookStrength +
+0.20 * CuriosityGap +
+0.20 * EmotionalImpact +
+0.15 * Shareability +
+0.10 * TrendRelevance +
+0.10 * RetentionPrediction
+
+Scores must range from 0–100.
+
+Videos with ViralScore < 90 must be regenerated.
+
+--------------------------------------------------
+
+MODULE 6 — VIDEO GENERATION PIPELINE
+
+The system must render real videos.
+
+Pipeline:
+
+script
+→ voice narration (TTS)
+→ scene images or clips
+→ subtitle generation
+→ video rendering using FFmpeg
+
+Output format:
+
+Vertical 9:16
+MP4
+20 seconds maximum
+
+Example pipeline:
+
+Generate images
+Generate narration audio
+Create subtitle file
+Combine using FFmpeg
+
+Final result: real downloadable MP4 video.
+
+--------------------------------------------------
+
+MODULE 7 — AUTO RETRY ENGINE
+
+If ViralScore < 90:
+
+Regenerate hook
+Regenerate script
+Recalculate score
+
+Retry until:
+
+ViralScore ≥ 90
+
+Only approved videos proceed to rendering.
+
+--------------------------------------------------
+
+MODULE 8 — HIGH-THROUGHPUT VIDEO FACTORY
+
+The system must generate 100 videos per day.
+
+Use parallel pipelines:
+
+Multiple video workers
+Queue system
+Batch rendering
+
+Example:
+
+10 workers × 10 videos each per day.
+
+--------------------------------------------------
+
+MODULE 9 — DISTRIBUTION ENGINE
+
+Prepare videos for publishing on:
+
+TikTok
+YouTube Shorts
+Instagram Reels
+
+Output metadata:
+
+Title
+Caption
+Hashtags
+Trend tags
+
+--------------------------------------------------
+
+MODULE 10 — PERFORMANCE LEARNING LOOP
+
+After publishing, collect:
+
+Views
+Watch Time
+Completion Rate
+Shares
+Likes
+Comments
+
+Feed these signals back to the Viral AI Brain.
+
+The system must continuously improve future videos based on performance.
+
+--------------------------------------------------
+
+EXPECTED OUTPUT
+
+Return:
+
+Full architecture diagram
+Code structure
+Key algorithms
+Viral score implementation
+Trend scanner logic
+FFmpeg video render pipeline
+Retry and optimization loop
+
+The final system should behave like a fully autonomous viral video factory capable of producing high-quality viral-ready videos daily.
