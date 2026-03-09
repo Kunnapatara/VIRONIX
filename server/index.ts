@@ -3,8 +3,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-import { storage } from "./storage";
-import { setupDatabase } from "./db";
+import { startDatabaseLifecycle } from "./db/connection";
 
 const app = express();
 const httpServer = createServer(app);
@@ -37,20 +36,10 @@ app.use((req, res, next) => {
   try {
     console.log("[INIT] environment loaded");
 
-    // 1. Initialize Database & Run Migrations
-    const dbReady = await setupDatabase();
-    
-    if (dbReady) {
-      // 2. Seed default data
-      await storage.seed();
-    } else {
-      console.warn("[INIT] ⚠️ Database not ready. Server will start but API features may fail.");
-    }
-
-    // 3. Register API Routes
+    // 1. Register API Routes (Routes should handle DB unavailability gracefully)
     await registerRoutes(httpServer, app);
 
-    // 4. Error Handling Middleware
+    // 2. Error Handling Middleware
     app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
       const status = err.status || err.statusCode || 500;
       const message = err.message || "Internal Server Error";
@@ -60,7 +49,7 @@ app.use((req, res, next) => {
       }
     });
 
-    // 5. Setup Vite or Static Assets
+    // 3. Setup Vite or Static Assets
     if (process.env.NODE_ENV === "production") {
       serveStatic(app);
     } else {
@@ -68,10 +57,15 @@ app.use((req, res, next) => {
       await setupVite(httpServer, app);
     }
 
-    // 6. Start Server
+    // 4. Start Server immediately
     const port = parseInt(process.env.PORT || "32110", 10);
     httpServer.listen(port, "0.0.0.0", () => {
       console.log(`[SERVER] running on port ${port}`);
+      
+      // 5. Start Database Lifecycle in the background
+      startDatabaseLifecycle().catch(err => {
+        console.error("[INIT] ❌ Background database initialization failed:", err);
+      });
     });
   } catch (error) {
     console.error("[SERVER] ❌ CRITICAL: Failed to start server:", error instanceof Error ? error.message : error);
