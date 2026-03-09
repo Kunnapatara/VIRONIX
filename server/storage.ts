@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, pool } from "./db";
 import {
   videos,
   trends,
@@ -7,7 +7,7 @@ import {
   type InsertTrend,
   type TrendResponse,
 } from "@shared/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
   getVideos(): Promise<VideoResponse[]>;
@@ -23,7 +23,6 @@ export interface IStorage {
 export class DatabaseStorage implements IStorage {
   async getVideos(): Promise<VideoResponse[]> {
     try {
-      if (!db) return [];
       return await db.select().from(videos).orderBy(desc(videos.createdAt));
     } catch (error) {
       console.error("Error fetching videos:", error);
@@ -32,13 +31,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createVideo(video: InsertVideo): Promise<VideoResponse> {
-    if (!db) throw new Error("Database not connected");
     const [created] = await db.insert(videos).values(video).returning();
     return created;
   }
 
   async updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse> {
-    if (!db) throw new Error("Database not connected");
     const updateData: any = { status };
     if (videoUrl) updateData.videoUrl = videoUrl;
     const [updated] = await db.update(videos).set(updateData).where(eq(videos.id, id)).returning();
@@ -47,7 +44,6 @@ export class DatabaseStorage implements IStorage {
 
   async getUploadQueue(): Promise<VideoResponse[]> {
     try {
-      if (!db) return [];
       return await db.select().from(videos).where(eq(videos.status, "ready")).orderBy(desc(videos.createdAt));
     } catch (error) {
       console.error("Error fetching upload queue:", error);
@@ -66,10 +62,7 @@ export class DatabaseStorage implements IStorage {
     };
 
     try {
-      if (!db) return defaultStats;
-      
       const allVideos = await db.select().from(videos);
-      
       if (allVideos.length === 0) return defaultStats;
 
       let bestViralScore = 0;
@@ -102,7 +95,6 @@ export class DatabaseStorage implements IStorage {
 
   async getTrends(): Promise<TrendResponse[]> {
     try {
-      if (!db) return [];
       return await db.select().from(trends).orderBy(desc(trends.score));
     } catch (error) {
       console.error("Error fetching trends:", error);
@@ -111,18 +103,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createTrend(trend: InsertTrend): Promise<TrendResponse> {
-    if (!db) throw new Error("Database not connected");
     const [created] = await db.insert(trends).values(trend).returning();
     return created;
   }
 
   async seed(): Promise<void> {
     try {
-      if (!db) return;
+      // Check if trends table exists by running a raw count query
+      // This prevents the seed from crashing if the table hasn't been created yet
+      await db.execute(sql`SELECT count(*) FROM trends`);
       
       const existingTrends = await this.getTrends();
       if (existingTrends.length === 0) {
-        console.log("Seeding default trends...");
+        console.log("🌱 Seeding default trends...");
         await db.insert(trends).values([
           { hook: "talking cats", puzzleStyle: "logic", captionFormat: "bold", score: 95 },
           { hook: "funny cat reaction", puzzleStyle: "reaction", captionFormat: "clean", score: 92 },
@@ -131,7 +124,12 @@ export class DatabaseStorage implements IStorage {
         console.log("✅ Trends seeded successfully.");
       }
     } catch (error) {
-      console.warn("⚠️ Seeding failed (tables might not exist yet):", error instanceof Error ? error.message : error);
+      const err = error as any;
+      if (err.code === '42P01') {
+        console.warn("⚠️ Database tables do not exist yet. Please run 'npm run db:push' or click Rebuild.");
+      } else {
+        console.warn("⚠️ Seeding failed:", err.message);
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { storage } from "./storage";
+import { testConnection } from "./db";
 
 const app = express();
 const httpServer = createServer(app);
@@ -63,8 +64,16 @@ app.use((req, res, next) => {
 
 (async () => {
   try {
-    // Seed the database with default data
-    await storage.seed();
+    // 1. Test database connection first
+    const isConnected = await testConnection();
+    
+    if (isConnected) {
+      // 2. Attempt to seed if connection is successful
+      await storage.seed();
+    } else {
+      console.warn("⚠️ Skipping database seeding due to connection failure.");
+      console.warn("👉 Please check your DATABASE_URL and ensure PostgreSQL is running.");
+    }
 
     await registerRoutes(httpServer, app);
 
