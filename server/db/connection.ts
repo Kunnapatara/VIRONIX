@@ -19,9 +19,6 @@ export function getDbState() {
   return currentState;
 }
 
-/**
- * Safely logs the database configuration without exposing sensitive credentials.
- */
 function logDbConfig() {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -45,10 +42,6 @@ function logDbConfig() {
   }
 }
 
-/**
- * Background task to initialize the database with retries.
- * This ensures the server starts even if the DB is offline or missing.
- */
 export async function startDatabaseLifecycle() {
   if (isInitialized) return;
   
@@ -74,15 +67,17 @@ export async function startDatabaseLifecycle() {
       
       currentState = DbState.READY;
 
-      // 4. Run migrations
+      // 4. Run migrations (if they exist)
       const migrationsPath = path.resolve(process.cwd(), "migrations");
-      if (fs.existsSync(migrationsPath)) {
-        console.log("[DB] checking migrations...");
+      if (fs.existsSync(migrationsPath) && fs.readdirSync(migrationsPath).length > 0) {
+        console.log("[DB] applying migrations...");
         await migrate(db, { migrationsFolder: migrationsPath });
-        console.log("[DB] migrations applied/verified");
+        console.log("[DB] migrations applied successfully");
+      } else {
+        console.log("[DB] no migrations found to apply. If tables are missing, run 'pnpm db:push'.");
       }
 
-      // 5. Seed data
+      // 5. Seed data (with internal safety checks)
       await storage.seed();
       
       isInitialized = true;

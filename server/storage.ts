@@ -105,6 +105,22 @@ export class DatabaseStorage implements IStorage {
 
   async seed(): Promise<void> {
     try {
+      // Safety Guard: Check if the trends table exists before querying
+      const tableCheck = await db.execute(sql`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_schema = 'public' 
+          AND table_name = 'trends'
+        );
+      `);
+      
+      const tableExists = tableCheck.rows[0]?.exists;
+
+      if (!tableExists) {
+        console.warn("[SEED] ⚠️ Table 'trends' does not exist yet. Skipping seed. Please run 'pnpm db:push' to create tables.");
+        return;
+      }
+
       const existingTrends = await this.getTrends();
       if (existingTrends.length === 0) {
         console.log("[SEED] seeding default trends...");
