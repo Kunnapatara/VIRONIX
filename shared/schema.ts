@@ -12,6 +12,13 @@ export const videos = pgTable("videos", {
   hookUsed: text("hook_used"),
   puzzleUsed: text("puzzle_used"),
   commentBaitUsed: text("comment_bait_used"),
+  
+  // New Metadata Fields
+  viralPattern: text("viral_pattern"),
+  retentionPrediction: integer("retention_prediction"),
+  loopStrength: integer("loop_strength"),
+  trendTopic: text("trend_topic"),
+  
   createdAt: timestamp("created_at").defaultNow(),
 });
 

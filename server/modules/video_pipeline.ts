@@ -4,9 +4,13 @@ import { scriptGenerator } from "./script_generator";
 import { viralScoreEngine } from "./viral_score_engine";
 import { subtitleEngine } from "./subtitle_engine";
 import { retryEngine } from "./retry_engine";
+import { loopEngine } from "./loop_engine";
+import { retentionPredictor } from "./retention_predictor";
+import { VIRAL_PATTERNS } from "./viral_patterns";
 import { renderVideoFFmpeg } from "../video_renderer";
 import { generateNarration } from "../tts_engine";
 import { storage } from "../storage";
+import { randomInt } from "crypto";
 
 export class VideoPipeline {
   async processVideo(videoId: number): Promise<void> {
@@ -15,44 +19,75 @@ export class VideoPipeline {
       const trends = await trendScanner.getTrendingTopics();
       const topTrend = trends[0];
 
-      // 2. Generate Hook
-      const hook = hookGenerator.generateHook(topTrend.topic);
+      // 2. Select Viral Pattern
+      const pattern = VIRAL_PATTERNS[randomInt(0, VIRAL_PATTERNS.length)];
 
-      // 3. Generate Loop-Optimized Script
-      const scriptData = scriptGenerator.generateScript(hook, topTrend.topic);
+      let finalScore = 0;
+      let attempts = 0;
+      let scriptData: any;
+      let loopData: any;
+      let retentionData: any;
+      let scoreResult: any;
 
-      // 4. Calculate Viral Score with Loopability
-      const scoreResult = viralScoreEngine.calculateScore(
-        scriptData.fullScript, 
-        scriptData.hook, 
-        scriptData.puzzle, 
-        scriptData.commentBait,
-        topTrend.relevance
-      );
+      // Regeneration Loop (Max 5 attempts to reach score 90)
+      while (finalScore < 90 && attempts < 5) {
+        attempts++;
+        
+        // 3. Generate Hook based on pattern
+        const hook = pattern.hook_template.replace("{topic}", topTrend.topic);
 
-      if (scoreResult.score < 85) {
-        throw new Error("Viral score too low, discarding video");
+        // 4. Generate Script
+        scriptData = scriptGenerator.generateScript(hook, topTrend.topic);
+
+        // 5. Loop Engine
+        loopData = loopEngine.generateLoopEnding(scriptData.fullScript, hook);
+        
+        // Append loop trigger to script
+        scriptData.fullScript = `${scriptData.fullScript}\n\n${loopData.loop_trigger}`;
+
+        // 6. Retention Predictor
+        retentionData = retentionPredictor.predictRetention(scriptData.fullScript, hook);
+
+        // 7. Viral Score Engine Upgrade
+        scoreResult = viralScoreEngine.calculateScore(
+          scriptData.fullScript,
+          hook,
+          scriptData.puzzle,
+          scriptData.commentBait,
+          topTrend.relevance,
+          loopData.loop_strength,
+          retentionData.watch_probability
+        );
+
+        finalScore = scoreResult.score;
       }
 
-      // 5. Create Video Record
+      if (finalScore < 85) {
+        throw new Error("Viral score too low after multiple attempts, discarding video");
+      }
+
+      // 8. Create Video Record with Metadata
       const video = await storage.createVideo({
-        title: `Viral Loop: ${topTrend.topic} #${videoId}`,
+        title: `${pattern.name}: ${topTrend.topic} #${videoId}`,
         script: scriptData.fullScript,
-        viralScore: scoreResult.score,
+        viralScore: finalScore,
         status: "rendering",
         hookUsed: scriptData.hook,
         puzzleUsed: scriptData.puzzle,
         commentBaitUsed: scriptData.commentBait,
+        viralPattern: pattern.name,
+        retentionPrediction: retentionData.watch_probability,
+        loopStrength: loopData.loop_strength,
+        trendTopic: topTrend.topic
       });
 
-      // 6. Narration (TTS)
+      // 9. Narration (TTS)
       await generateNarration(scriptData.fullScript, video.id!);
 
-      // 7. Subtitles
+      // 10. Subtitles
       subtitleEngine.generateSRT(scriptData.fullScript, video.id!);
 
-      // 8. Render Video with Seamless Loop Transition
-      // We pass a flag or ensure the renderer handles the loop logic
+      // 11. Render Video
       const videoPath = await renderVideoFFmpeg({
         title: video.title,
         script: scriptData.fullScript,
@@ -60,10 +95,6 @@ export class VideoPipeline {
         puzzle: scriptData.puzzle,
         commentBait: scriptData.commentBait
       }, video.id!);
-
-      // Note: In a real production environment, we would use FFmpeg to 
-      // crossfade the last 0.5s with the first 0.5s for a perfect loop.
-      // For now, the script-level loop provides the core functionality.
 
       await storage.updateVideoStatus(video.id!, "ready", videoPath);
     });
