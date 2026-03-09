@@ -3,6 +3,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "path";
 import fs from "fs";
 import { storage } from "../storage";
+import { ensureDatabaseExists } from "./provision";
 
 export enum DbState {
   CONNECTING = "CONNECTING",
@@ -29,7 +30,6 @@ function logDbConfig() {
   }
   
   try {
-    // Handle both standard postgres:// and other formats
     const connectionUrl = url.startsWith('postgres://') || url.startsWith('postgresql://') 
       ? url 
       : `postgres://${url}`;
@@ -41,29 +41,32 @@ function logDbConfig() {
       database: parsed.pathname.substring(1),
     });
   } catch (e) {
-    console.warn("[DB] ⚠️ could not parse DATABASE_URL for logging. Ensure it is a valid connection string.");
+    console.warn("[DB] ⚠️ could not parse DATABASE_URL for logging.");
   }
 }
 
 /**
  * Background task to initialize the database with retries.
- * This ensures the server starts even if the DB is offline.
+ * This ensures the server starts even if the DB is offline or missing.
  */
 export async function startDatabaseLifecycle() {
   if (isInitialized) return;
   
   logDbConfig();
   
-  const retryDelay = 5000; // 5 seconds
+  const retryDelay = 5000;
   
   while (!isInitialized) {
-    console.log(`[DB] connecting to postgres... (State: ${currentState})`);
-    
     try {
-      // 1. Attempt to acquire a client from the pool
+      // 1. Ensure the database exists (Provisioning)
+      await ensureDatabaseExists();
+      
+      console.log(`[DB] connecting to postgres... (State: ${currentState})`);
+      
+      // 2. Attempt to acquire a client from the pool
       const client = await pool.connect();
       
-      // 2. Run a direct connection test query
+      // 3. Run a direct connection test query
       await client.query("SELECT 1;");
       
       console.log("[DB] connection successful");
@@ -71,17 +74,15 @@ export async function startDatabaseLifecycle() {
       
       currentState = DbState.READY;
 
-      // 3. Run migrations
+      // 4. Run migrations
       const migrationsPath = path.resolve(process.cwd(), "migrations");
       if (fs.existsSync(migrationsPath)) {
         console.log("[DB] checking migrations...");
         await migrate(db, { migrationsFolder: migrationsPath });
         console.log("[DB] migrations applied/verified");
-      } else {
-        console.warn("[DB] ⚠️ migrations folder not found, skipping automatic migration.");
       }
 
-      // 4. Seed data
+      // 5. Seed data
       await storage.seed();
       
       isInitialized = true;
@@ -90,18 +91,13 @@ export async function startDatabaseLifecycle() {
     } catch (err: any) {
       currentState = DbState.RETRYING;
       
-      // Structured error logging
-      console.error("[DB] connection failed:", {
+      console.error("[DB] initialization failed:", {
         message: err.message || "No error message provided",
-        code: err.code || "No error code provided",
-        stack: err.stack
+        code: err.code || "No error code provided"
       });
 
-      // Helpful hints for common PostgreSQL failures
       if (err.code === 'ECONNREFUSED') {
         console.error("[DB] ❌ PostgreSQL server is not running or port is incorrect.");
-      } else if (err.code === '3D000') {
-        console.error("[DB] ❌ Database does not exist.");
       } else if (err.code === '28P01') {
         console.error("[DB] ❌ Invalid username or password.");
       } else if (err.code === 'ENOTFOUND') {
@@ -109,7 +105,6 @@ export async function startDatabaseLifecycle() {
       }
       
       console.log(`[DB] retrying connection in ${retryDelay / 1000} seconds...`);
-      
       await new Promise(resolve => setTimeout(resolve, retryDelay));
     }
   }
