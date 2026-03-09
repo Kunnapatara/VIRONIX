@@ -1,4 +1,4 @@
-import { db, pool } from "./db";
+import { db } from "./db";
 import {
   videos,
   trends,
@@ -25,7 +25,6 @@ export class DatabaseStorage implements IStorage {
     try {
       return await db.select().from(videos).orderBy(desc(videos.createdAt));
     } catch (error) {
-      console.error("Error fetching videos:", error);
       return [];
     }
   }
@@ -46,7 +45,6 @@ export class DatabaseStorage implements IStorage {
     try {
       return await db.select().from(videos).where(eq(videos.status, "ready")).orderBy(desc(videos.createdAt));
     } catch (error) {
-      console.error("Error fetching upload queue:", error);
       return [];
     }
   }
@@ -88,7 +86,6 @@ export class DatabaseStorage implements IStorage {
         averageScore,
       };
     } catch (error) {
-      console.error("Error fetching analytics:", error);
       return defaultStats;
     }
   }
@@ -97,7 +94,6 @@ export class DatabaseStorage implements IStorage {
     try {
       return await db.select().from(trends).orderBy(desc(trends.score));
     } catch (error) {
-      console.error("Error fetching trends:", error);
       return [];
     }
   }
@@ -109,27 +105,20 @@ export class DatabaseStorage implements IStorage {
 
   async seed(): Promise<void> {
     try {
-      // Check if trends table exists by running a raw count query
-      // This prevents the seed from crashing if the table hasn't been created yet
-      await db.execute(sql`SELECT count(*) FROM trends`);
-      
       const existingTrends = await this.getTrends();
       if (existingTrends.length === 0) {
-        console.log("🌱 Seeding default trends...");
+        console.log("[SEED] seeding default trends...");
         await db.insert(trends).values([
           { hook: "talking cats", puzzleStyle: "logic", captionFormat: "bold", score: 95 },
           { hook: "funny cat reaction", puzzleStyle: "reaction", captionFormat: "clean", score: 92 },
           { hook: "cat mystery puzzle", puzzleStyle: "mystery", captionFormat: "dynamic", score: 90 }
         ]);
-        console.log("✅ Trends seeded successfully.");
+        console.log("[SEED] trends seeded");
+      } else {
+        console.log("[SEED] trends already exist, skipping seed");
       }
     } catch (error) {
-      const err = error as any;
-      if (err.code === '42P01') {
-        console.warn("⚠️ Database tables do not exist yet. Please run 'npm run db:push' or click Rebuild.");
-      } else {
-        console.warn("⚠️ Seeding failed:", err.message);
-      }
+      console.warn("[SEED] ⚠️ seeding failed:", (error as Error).message);
     }
   }
 }
