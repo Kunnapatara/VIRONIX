@@ -18,6 +18,7 @@ export interface IStorage {
   getUploadQueue(): Promise<VideoResponse[]>;
   getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number; averageScore: number }>;
   getViralTrendAnalysis(): Promise<any>;
+  getViralOpportunities(): Promise<any>;
   getTrends(): Promise<TrendResponse[]>;
   createTrend(trend: InsertTrend): Promise<TrendResponse>;
   createAnalytics(data: InsertAnalytics): Promise<any>;
@@ -95,7 +96,6 @@ export class DatabaseStorage implements IStorage {
 
   async getViralTrendAnalysis() {
     try {
-      // Join videos with analytics to get performance per trend
       const results = await db
         .select({
           trendTopic: videos.trendTopic,
@@ -113,8 +113,6 @@ export class DatabaseStorage implements IStorage {
         const likes = Number(r.likes);
         const shares = Number(r.shares);
         const engagementRatio = views > 0 ? (likes + shares) / views : 0;
-        
-        // viral_score = (views * 0.5) + (likes * 0.3) + (engagement_ratio * 0.2)
         const viralScore = (views * 0.5) + (likes * 0.3) + (engagementRatio * 0.2);
 
         return {
@@ -126,12 +124,10 @@ export class DatabaseStorage implements IStorage {
         };
       });
 
-      // Sort by viral score and take top 5
       const topTrends = [...analyzedTrends]
         .sort((a, b) => b.viralScore - a.viralScore)
         .slice(0, 5);
 
-      // Calculate overall insights
       const totalViews = analyzedTrends.reduce((sum, t) => sum + t.views, 0);
       const totalLikes = analyzedTrends.reduce((sum, t) => sum + t.likes, 0);
       const avgEngagement = analyzedTrends.length > 0 
@@ -149,6 +145,64 @@ export class DatabaseStorage implements IStorage {
     } catch (error) {
       console.error("Viral analysis failed:", error);
       return { topTrends: [], insights: { avgViews: 0, avgLikes: 0, avgEngagementRatio: 0 } };
+    }
+  }
+
+  async getViralOpportunities() {
+    try {
+      const results = await db
+        .select({
+          trendTopic: videos.trendTopic,
+          views: sql<number>`COALESCE(SUM(${analytics.views}), 0)`,
+          likes: sql<number>`COALESCE(SUM(${analytics.likes}), 0)`,
+          shares: sql<number>`COALESCE(SUM(${analytics.shares}), 0)`,
+          videoCount: sql<number>`COUNT(${videos.id})`,
+        })
+        .from(videos)
+        .leftJoin(analytics, eq(videos.id, analytics.videoId))
+        .groupBy(videos.trendTopic);
+
+      const opportunities = results.map(r => {
+        const views = Number(r.views);
+        const likes = Number(r.likes);
+        const shares = Number(r.shares);
+        const videoCount = Number(r.videoCount);
+        
+        const engagementRatio = views > 0 ? (likes + shares) / views : 0;
+        // Heuristic for growth: views per video
+        const viewsGrowth = videoCount > 0 ? views / videoCount : 0;
+        
+        // opportunity_score = (trend_views_growth * 0.5) + (engagement_ratio * 0.3) + (1 / total_videos_for_trend * 0.2)
+        // We normalize growth and video count for the score
+        const normalizedGrowth = Math.min(100, viewsGrowth / 10);
+        const normalizedEngagement = Math.min(100, engagementRatio * 100);
+        const scarcityBonus = videoCount > 0 ? (1 / videoCount) * 100 : 0;
+        
+        const opportunityScore = Math.round(
+          (normalizedGrowth * 0.5) + 
+          (normalizedEngagement * 0.3) + 
+          (scarcityBonus * 0.2)
+        );
+
+        let competition: "LOW" | "MEDIUM" | "HIGH" = "LOW";
+        if (videoCount > 10) competition = "HIGH";
+        else if (videoCount > 3) competition = "MEDIUM";
+
+        return {
+          name: r.trendTopic || "Unknown",
+          opportunityScore,
+          viewsGrowth: Math.round(viewsGrowth),
+          videoCount,
+          competition,
+        };
+      });
+
+      return opportunities
+        .sort((a, b) => b.opportunityScore - a.opportunityScore)
+        .slice(0, 5);
+    } catch (error) {
+      console.error("Opportunity detection failed:", error);
+      return [];
     }
   }
 

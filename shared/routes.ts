@@ -1,3 +1,5 @@
+"use client";
+
 import { z } from "zod";
 import { insertVideoSchema, insertTrendSchema, videos, trends } from "./schema";
 
@@ -80,6 +82,19 @@ export const api = {
             avgEngagementRatio: z.number(),
           })
         }),
+      },
+    },
+    opportunities: {
+      method: 'GET' as const,
+      path: '/api/analytics/opportunities' as const,
+      responses: {
+        200: z.array(z.object({
+          name: z.string(),
+          opportunityScore: z.number(),
+          viewsGrowth: z.number(),
+          videoCount: z.number(),
+          competition: z.enum(["LOW", "MEDIUM", "HIGH"]),
+        })),
       },
     }
   },
