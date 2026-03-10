@@ -52,6 +52,11 @@ export async function registerRoutes(
     res.json(stats);
   });
 
+  app.get(api.analytics.viralAnalysis.path, async (req, res) => {
+    const analysis = await storage.getViralTrendAnalysis();
+    res.json(analysis);
+  });
+
   app.get(api.trends.list.path, async (req, res) => {
     const trendsList = await storage.getTrends();
     res.json(trendsList);

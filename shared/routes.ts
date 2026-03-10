@@ -45,7 +45,7 @@ export const api = {
       path: '/api/queue' as const,
       responses: {
         200: z.array(z.custom<typeof videos.$inferSelect>()),
-      },
+      }
     }
   },
   analytics: {
@@ -62,6 +62,26 @@ export const api = {
         }),
       },
     },
+    viralAnalysis: {
+      method: 'GET' as const,
+      path: '/api/analytics/viral-trends' as const,
+      responses: {
+        200: z.object({
+          topTrends: z.array(z.object({
+            name: z.string(),
+            viralScore: z.number(),
+            views: z.number(),
+            likes: z.number(),
+            engagementRatio: z.number(),
+          })),
+          insights: z.object({
+            avgViews: z.number(),
+            avgLikes: z.number(),
+            avgEngagementRatio: z.number(),
+          })
+        }),
+      },
+    }
   },
   trends: {
     list: {

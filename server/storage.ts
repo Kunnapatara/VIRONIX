@@ -17,6 +17,7 @@ export interface IStorage {
   updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse>;
   getUploadQueue(): Promise<VideoResponse[]>;
   getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number; averageScore: number }>;
+  getViralTrendAnalysis(): Promise<any>;
   getTrends(): Promise<TrendResponse[]>;
   createTrend(trend: InsertTrend): Promise<TrendResponse>;
   createAnalytics(data: InsertAnalytics): Promise<any>;
@@ -89,6 +90,65 @@ export class DatabaseStorage implements IStorage {
       };
     } catch (error) {
       return defaultStats;
+    }
+  }
+
+  async getViralTrendAnalysis() {
+    try {
+      // Join videos with analytics to get performance per trend
+      const results = await db
+        .select({
+          trendTopic: videos.trendTopic,
+          views: sql<number>`COALESCE(SUM(${analytics.views}), 0)`,
+          likes: sql<number>`COALESCE(SUM(${analytics.likes}), 0)`,
+          shares: sql<number>`COALESCE(SUM(${analytics.shares}), 0)`,
+          videoCount: sql<number>`COUNT(${videos.id})`,
+        })
+        .from(videos)
+        .leftJoin(analytics, eq(videos.id, analytics.videoId))
+        .groupBy(videos.trendTopic);
+
+      const analyzedTrends = results.map(r => {
+        const views = Number(r.views);
+        const likes = Number(r.likes);
+        const shares = Number(r.shares);
+        const engagementRatio = views > 0 ? (likes + shares) / views : 0;
+        
+        // viral_score = (views * 0.5) + (likes * 0.3) + (engagement_ratio * 0.2)
+        const viralScore = (views * 0.5) + (likes * 0.3) + (engagementRatio * 0.2);
+
+        return {
+          name: r.trendTopic || "Unknown",
+          viralScore: Math.round(viralScore * 100) / 100,
+          views,
+          likes,
+          engagementRatio: Math.round(engagementRatio * 1000) / 1000,
+        };
+      });
+
+      // Sort by viral score and take top 5
+      const topTrends = [...analyzedTrends]
+        .sort((a, b) => b.viralScore - a.viralScore)
+        .slice(0, 5);
+
+      // Calculate overall insights
+      const totalViews = analyzedTrends.reduce((sum, t) => sum + t.views, 0);
+      const totalLikes = analyzedTrends.reduce((sum, t) => sum + t.likes, 0);
+      const avgEngagement = analyzedTrends.length > 0 
+        ? analyzedTrends.reduce((sum, t) => sum + t.engagementRatio, 0) / analyzedTrends.length 
+        : 0;
+
+      return {
+        topTrends,
+        insights: {
+          avgViews: analyzedTrends.length > 0 ? Math.round(totalViews / analyzedTrends.length) : 0,
+          avgLikes: analyzedTrends.length > 0 ? Math.round(totalLikes / analyzedTrends.length) : 0,
+          avgEngagementRatio: Math.round(avgEngagement * 1000) / 1000,
+        }
+      };
+    } catch (error) {
+      console.error("Viral analysis failed:", error);
+      return { topTrends: [], insights: { avgViews: 0, avgLikes: 0, avgEngagementRatio: 0 } };
     }
   }
 

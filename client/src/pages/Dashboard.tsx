@@ -1,5 +1,5 @@
 import { StatsSection } from "@/components/StatsSection";
-import { TrendPanel } from "@/components/TrendPanel";
+import { ViralTrendAnalyzer } from "@/components/ViralTrendAnalyzer";
 import { UploadQueue } from "@/components/UploadQueue";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { BrutalButton } from "@/components/BrutalComponents";
@@ -71,14 +71,14 @@ export default function Dashboard() {
       </section>
 
       {/* Main Content Grid */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-auto lg:h-[600px]">
-        {/* Left Column - Trends */}
-        <div className="lg:col-span-3 h-full">
-          <TrendPanel />
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-auto lg:h-[700px]">
+        {/* Left Column - Viral Analysis */}
+        <div className="lg:col-span-4 h-full">
+          <ViralTrendAnalyzer />
         </div>
 
         {/* Center Column - Preview */}
-        <div className="lg:col-span-5 h-[500px] lg:h-full">
+        <div className="lg:col-span-4 h-[500px] lg:h-full">
           <VideoPlayer />
         </div>
 
