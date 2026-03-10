@@ -2,10 +2,12 @@ import { db } from "./db";
 import {
   videos,
   trends,
+  analytics,
   type InsertVideo,
   type VideoResponse,
   type InsertTrend,
   type TrendResponse,
+  type InsertAnalytics,
 } from "@shared/schema";
 import { eq, desc, sql } from "drizzle-orm";
 
@@ -17,7 +19,7 @@ export interface IStorage {
   getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number; averageScore: number }>;
   getTrends(): Promise<TrendResponse[]>;
   createTrend(trend: InsertTrend): Promise<TrendResponse>;
-  seed(): Promise<void>;
+  createAnalytics(data: InsertAnalytics): Promise<any>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -103,39 +105,9 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async seed(): Promise<void> {
-    try {
-      // Safety Guard: Check if the trends table exists before querying
-      const tableCheck = await db.execute(sql`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_schema = 'public' 
-          AND table_name = 'trends'
-        );
-      `);
-      
-      const tableExists = tableCheck.rows[0]?.exists;
-
-      if (!tableExists) {
-        console.warn("[SEED] ⚠️ Table 'trends' does not exist yet. Skipping seed. Please run 'pnpm db:push' to create tables.");
-        return;
-      }
-
-      const existingTrends = await this.getTrends();
-      if (existingTrends.length === 0) {
-        console.log("[SEED] seeding default trends...");
-        await db.insert(trends).values([
-          { hook: "talking cats", puzzleStyle: "logic", captionFormat: "bold", score: 95 },
-          { hook: "funny cat reaction", puzzleStyle: "reaction", captionFormat: "clean", score: 92 },
-          { hook: "cat mystery puzzle", puzzleStyle: "mystery", captionFormat: "dynamic", score: 90 }
-        ]);
-        console.log("[SEED] trends seeded");
-      } else {
-        console.log("[SEED] trends already exist, skipping seed");
-      }
-    } catch (error) {
-      console.warn("[SEED] ⚠️ seeding failed:", (error as Error).message);
-    }
+  async createAnalytics(data: InsertAnalytics): Promise<any> {
+    const [created] = await db.insert(analytics).values(data).returning();
+    return created;
   }
 }
 

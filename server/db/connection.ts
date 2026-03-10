@@ -2,7 +2,7 @@ import { pool, db } from "../db";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "path";
 import fs from "fs";
-import { storage } from "../storage";
+import { seed } from "../seed";
 import { ensureDatabaseExists } from "./provision";
 
 export enum DbState {
@@ -78,7 +78,7 @@ export async function startDatabaseLifecycle() {
       }
 
       // 5. Seed data (with internal safety checks)
-      await storage.seed();
+      await seed();
       
       isInitialized = true;
       console.log("[DB] database lifecycle complete and ready");

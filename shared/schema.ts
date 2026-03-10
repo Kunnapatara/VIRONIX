@@ -28,16 +28,30 @@ export const trends = pgTable("trends", {
   puzzleStyle: text("puzzle_style").notNull(),
   captionFormat: text("caption_format").notNull(),
   score: integer("score").notNull().default(90),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const analytics = pgTable("analytics", {
+  id: serial("id").primaryKey(),
+  videoId: integer("video_id").references(() => videos.id),
+  views: integer("views").notNull().default(0),
+  likes: integer("likes").notNull().default(0),
+  shares: integer("shares").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const insertVideoSchema = createInsertSchema(videos).omit({ id: true, createdAt: true });
-export const insertTrendSchema = createInsertSchema(trends).omit({ id: true });
+export const insertTrendSchema = createInsertSchema(trends).omit({ id: true, createdAt: true });
+export const insertAnalyticsSchema = createInsertSchema(analytics).omit({ id: true, createdAt: true });
 
 export type Video = typeof videos.$inferSelect;
 export type InsertVideo = z.infer<typeof insertVideoSchema>;
 
 export type Trend = typeof trends.$inferSelect;
 export type InsertTrend = z.infer<typeof insertTrendSchema>;
+
+export type Analytics = typeof analytics.$inferSelect;
+export type InsertAnalytics = z.infer<typeof insertAnalyticsSchema>;
 
 export type VideoResponse = Video;
 export type TrendResponse = Trend;
