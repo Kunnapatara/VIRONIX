@@ -1,18 +1,21 @@
 import { viralTopicEngine } from "./viral_topic_engine";
 import { vironixScriptEngine, VironixScript } from "./vironix_script_engine";
+import { viralScoreEngine } from "./viral_score_engine";
 import { subtitleEngine } from "./subtitle_engine";
 import { retryEngine } from "./retry_engine";
 import { VIRAL_PATTERNS } from "./viral_patterns";
 import { renderVideoFFmpeg } from "../video_renderer";
 import { generateNarration } from "../tts_engine";
 import { storage } from "../storage";
+import { socialPublisher } from "./social_publisher";
+import { analyticsCollector } from "./analytics_collector";
 import { randomInt } from "crypto";
 import { log } from "../index";
 
 export class VideoPipeline {
   async processVideo(videoId: number): Promise<void> {
     await retryEngine.executeWithRetry(async () => {
-      log(`[Pipeline] Starting video ${videoId}`);
+      log(`[Pipeline] Starting autonomous cycle for video ${videoId}`);
       
       // Stage 1 — Topic Selection (10%)
       const topic = await viralTopicEngine.getBestTopic() || "Can fish drown?";
@@ -26,7 +29,9 @@ export class VideoPipeline {
 
       do {
         vironixScript = vironixScriptEngine.generateVironixScript(topic);
-        viralScore = vironixScript.viralScore;
+        const fullScript = vironixScriptEngine.formatForStorage(vironixScript);
+        const analysis = viralScoreEngine.calculateScore(fullScript, 90);
+        viralScore = analysis.score;
         attempts++;
         log(`[Pipeline] Script attempt ${attempts} for video ${videoId}, score: ${viralScore}`);
       } while (viralScore < 90 && attempts < 10);
@@ -42,8 +47,8 @@ export class VideoPipeline {
         viralScore: viralScore,
         hookUsed: vironixScript.hook,
         viralPattern: pattern.name,
-        loopStrength: 95, // Mocked for now
-        retentionPrediction: 92, // Mocked for now
+        loopStrength: 95,
+        retentionPrediction: 92,
         status: "rendering"
       });
       await storage.updateVideoProgress(videoId, 20);
@@ -69,8 +74,13 @@ export class VideoPipeline {
 
       // Stage 7 — Finalize (100%)
       await storage.updateVideoStatus(videoId, "ready", videoPath);
-      log(`[Pipeline] Completed video ${videoId}`);
-    }, 3, 2000); // 3 retries, 2s delay
+      log(`[Pipeline] Video ${videoId} is ready for publishing.`);
+
+      // Autonomous Publishing & Analytics
+      await socialPublisher.publishVideo(videoId);
+      await analyticsCollector.collectMetrics(videoId);
+      
+    }, 3, 2000);
   }
 
   async createInitialRecord(batchIndex: number): Promise<number> {

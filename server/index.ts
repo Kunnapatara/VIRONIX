@@ -5,6 +5,8 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import { startDatabaseLifecycle } from "./db/connection";
 import { startTopicScheduler } from "./modules/topic_scheduler";
+import { trendScraperEngine } from "./modules/trend_scraper_engine";
+import { viralLearningEngine } from "./modules/viral_learning_engine";
 
 const app = express();
 const httpServer = createServer(app);
@@ -37,10 +39,8 @@ app.use((req, res, next) => {
   try {
     console.log("[INIT] environment loaded");
 
-    // 1. Register API Routes (Routes should handle DB unavailability gracefully)
     await registerRoutes(httpServer, app);
 
-    // 2. Error Handling Middleware
     app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
       const status = err.status || err.statusCode || 500;
       const message = err.message || "Internal Server Error";
@@ -50,7 +50,6 @@ app.use((req, res, next) => {
       }
     });
 
-    // 3. Setup Vite or Static Assets
     if (process.env.NODE_ENV === "production") {
       serveStatic(app);
     } else {
@@ -58,18 +57,20 @@ app.use((req, res, next) => {
       await setupVite(httpServer, app);
     }
 
-    // 4. Start Server immediately
     const port = parseInt(process.env.PORT || "32110", 10);
     httpServer.listen(port, "0.0.0.0", () => {
       console.log(`[SERVER] running on port ${port}`);
       
-      // 5. Start Database Lifecycle in the background
-      startDatabaseLifecycle().catch(err => {
+      startDatabaseLifecycle().then(() => {
+        // Start Autonomous Engines
+        trendScraperEngine.scrapeAll();
+        startTopicScheduler();
+        
+        // Run Learning Loop every 6 hours
+        setInterval(() => viralLearningEngine.analyzePerformance(), 6 * 60 * 60 * 1000);
+      }).catch(err => {
         console.error("[INIT] ❌ Background database initialization failed:", err);
       });
-
-      // 6. Start Topic Scheduler
-      startTopicScheduler();
     });
   } catch (error) {
     console.error("[SERVER] ❌ CRITICAL: Failed to start server:", error instanceof Error ? error.message : error);
