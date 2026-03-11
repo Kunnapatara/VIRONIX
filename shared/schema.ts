@@ -41,9 +41,21 @@ export const analytics = pgTable("analytics", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const viralTopics = pgTable('viral_topics', {
+  id: serial('id').primaryKey(),
+  topic: text('topic').notNull(),
+  keywords: text('keywords').array(),
+  source: text('source'),
+  viralScore: integer('viral_score'),
+  usedCount: integer('used_count').default(0),
+  status: text('status').default('new'),
+  createdAt: timestamp('created_at').defaultNow()
+});
+
 export const insertVideoSchema = createInsertSchema(videos).omit({ id: true, createdAt: true });
 export const insertTrendSchema = createInsertSchema(trends).omit({ id: true, createdAt: true });
 export const insertAnalyticsSchema = createInsertSchema(analytics).omit({ id: true, createdAt: true });
+export const insertViralTopicSchema = createInsertSchema(viralTopics).omit({ id: true, createdAt: true });
 
 export type Video = typeof videos.$inferSelect;
 export type InsertVideo = z.infer<typeof insertVideoSchema>;
@@ -53,6 +65,9 @@ export type InsertTrend = z.infer<typeof insertTrendSchema>;
 
 export type Analytics = typeof analytics.$inferSelect;
 export type InsertAnalytics = z.infer<typeof insertAnalyticsSchema>;
+
+export type ViralTopic = typeof viralTopics.$inferSelect;
+export type NewViralTopic = z.infer<typeof insertViralTopicSchema>;
 
 export type VideoResponse = Video;
 export type TrendResponse = Trend;

@@ -1,4 +1,4 @@
-import { trendScanner } from "./trend_scanner";
+import { viralTopicEngine } from "./viral_topic_engine";
 import { vironixScriptEngine } from "./vironix_script_engine";
 import { subtitleEngine } from "./subtitle_engine";
 import { retryEngine } from "./retry_engine";
@@ -11,9 +11,8 @@ import { randomInt } from "crypto";
 export class VideoPipeline {
   async processVideo(videoId: number): Promise<void> {
     await retryEngine.executeWithRetry(async () => {
-      // 1. Scan Trends
-      const trends = await trendScanner.getTrendingTopics();
-      const topTrend = trends[0];
+      // 1. Get Best Topic from Engine
+      const topic = await viralTopicEngine.getBestTopic() || "Can fish drown?";
 
       // 2. Select Viral Pattern
       const pattern = VIRAL_PATTERNS[randomInt(0, VIRAL_PATTERNS.length)];
@@ -27,7 +26,7 @@ export class VideoPipeline {
 
       // 4. Create Video Record
       const video = await storage.createVideo({
-        title: `${pattern.name}: ${topTrend.topic} #${videoId}`,
+        title: `${pattern.name}: ${topic} #${videoId}`,
         script: scriptForStorage,
         dialogueJson: dialogueJson,
         viralScore: vironixScript.viralScore,
@@ -38,7 +37,7 @@ export class VideoPipeline {
         viralPattern: "Vironix Logic Loop",
         retentionPrediction: 95,
         loopStrength: 98,
-        trendTopic: topTrend.topic
+        trendTopic: topic
       });
 
       // 5. Narration (TTS) - Use full dialogue for narration

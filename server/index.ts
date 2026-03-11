@@ -4,6 +4,7 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { startDatabaseLifecycle } from "./db/connection";
+import { startTopicScheduler } from "./modules/topic_scheduler";
 
 const app = express();
 const httpServer = createServer(app);
@@ -66,6 +67,9 @@ app.use((req, res, next) => {
       startDatabaseLifecycle().catch(err => {
         console.error("[INIT] ❌ Background database initialization failed:", err);
       });
+
+      // 6. Start Topic Scheduler
+      startTopicScheduler();
     });
   } catch (error) {
     console.error("[SERVER] ❌ CRITICAL: Failed to start server:", error instanceof Error ? error.message : error);
