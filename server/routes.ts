@@ -18,14 +18,21 @@ export async function registerRoutes(
 
   app.post(api.videos.generate.path, async (req, res) => {
     try {
-      const input = api.videos.generate.input?.parse(req.body) || { count: 100 };
+      const input = api.videos.generate.input?.parse(req.body) || { count: 1 };
       
-      // Batch Generation
+      // 1. Create database records immediately
+      const videoIds: number[] = [];
       for (let i = 0; i < input.count; i++) {
         const videoId = await videoPipeline.createInitialRecord(i + 1);
-        renderQueue.add(videoId);
+        videoIds.push(videoId);
       }
 
+      // 2. Push each video ID into the render queue
+      for (const id of videoIds) {
+        renderQueue.add(id);
+      }
+
+      // 3. Return success immediately
       res.status(200).json({ message: `Started batch generation of ${input.count} videos` });
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -41,7 +48,7 @@ export async function registerRoutes(
   app.get("/api/videos/progress", async (req, res) => {
     const videosList = await storage.getVideos();
     const progress = videosList.map(v => ({
-      id: v.id,
+      videoId: v.id,
       status: v.status,
       renderProgress: v.renderProgress,
       videoUrl: v.videoUrl
