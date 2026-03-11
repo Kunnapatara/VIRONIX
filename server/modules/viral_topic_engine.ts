@@ -1,8 +1,11 @@
 import { db } from "../db";
-import { viralTopics, ViralTopic, NewViralTopic } from "@shared/schema";
+import { viralTopics, ViralTopic } from "@shared/schema";
 import { eq, desc, lt, sql } from "drizzle-orm";
 import { topicScraper } from "./topic_scraper";
-import { topicScoring } from "./topic_scoring";
+import { topicTransformer } from "./topic_transformer";
+import { topicExpander } from "./topic_expander";
+import { topicClassifier, TopicCategory } from "./topic_classifier";
+import { viralBrain } from "./viral_brain";
 import { topicCache } from "./topic_cache";
 import { log } from "../index";
 
@@ -10,89 +13,94 @@ export class ViralTopicEngine {
   private readonly THRESHOLD = 85;
 
   async refreshTopics(): Promise<void> {
-    log("[TopicEngine] Starting refresh cycle");
+    log("[TopicEngine] Starting intelligence refresh cycle");
     const startTime = Date.now();
 
-    // 1. Scrape
     const rawTopics = await topicScraper.scrapeReddit();
-    log(`[TopicEngine] Scraping Reddit: ${rawTopics.length} topics found`);
-
-    let processedCount = 0;
     let storedCount = 0;
 
     for (const raw of rawTopics) {
-      // 2. Clean
       const cleaned = topicScraper.cleanTopic(raw.topic);
       if (!cleaned) continue;
-      processedCount++;
 
-      // 3. Score
-      const score = topicScoring.scoreTopic(cleaned);
+      // Transform
+      const transformed = topicTransformer.transformTopic(cleaned);
       
-      // 4. Store if threshold met
-      if (score >= this.THRESHOLD) {
-        try {
-          const keywords = topicScraper.extractKeywords(cleaned);
-          await db.insert(viralTopics).values({
-            topic: cleaned,
-            keywords,
-            source: raw.source,
-            viralScore: score,
-            status: 'new'
-          }).onConflictDoNothing();
-          storedCount++;
-        } catch (error) {
-          // Ignore duplicates or DB errors
+      for (const t of transformed) {
+        // Expand
+        const expanded = topicExpander.expandTopic(t);
+        
+        for (const e of expanded) {
+          // Classify & Score
+          const category = topicClassifier.classifyTopic(e);
+          const score = viralBrain.scoreTopicAdvanced(e);
+
+          if (score >= this.THRESHOLD) {
+            try {
+              await db.insert(viralTopics).values({
+                topic: e,
+                viralScore: score,
+                source: raw.source,
+                status: 'new',
+                keywords: topicScraper.extractKeywords(e)
+              }).onConflictDoNothing();
+              storedCount++;
+            } catch (e) {}
+          }
         }
       }
     }
 
-    log(`[TopicEngine] After cleaning: ${processedCount} topics remain`);
-    log(`[TopicEngine] After scoring: ${storedCount} topics ≥ ${this.THRESHOLD}`);
-
-    // 5. Update Cache
     await this.refreshCache();
-    
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-    log(`[TopicEngine] Refresh completed in ${duration} seconds`);
+    log(`[TopicEngine] Intelligence refresh completed: ${storedCount} new topics in ${duration}s`);
+  }
+
+  async generateTopicBatch(count: number): Promise<string[]> {
+    const topics = await db.select()
+      .from(viralTopics)
+      .where(lt(viralTopics.usedCount, 3))
+      .orderBy(desc(viralTopics.viralScore))
+      .limit(count * 2);
+
+    const selected: string[] = [];
+    const categoryCounts: Record<string, number> = {};
+    const usedKeywords = new Set<string>();
+
+    for (const t of topics) {
+      if (selected.length >= count) break;
+
+      const category = topicClassifier.classifyTopic(t.topic);
+      const keywords = t.keywords || [];
+
+      // Diversity Filter
+      if ((categoryCounts[category] || 0) >= 3) continue;
+      if (keywords.some(k => usedKeywords.has(k))) continue;
+
+      selected.push(t.topic);
+      categoryCounts[category] = (categoryCounts[category] || 0) + 1;
+      keywords.forEach(k => usedKeywords.add(k));
+
+      // Mark as used
+      await db.update(viralTopics)
+        .set({ usedCount: (t.usedCount || 0) + 1 })
+        .where(eq(viralTopics.id, t.id));
+    }
+
+    return selected;
   }
 
   async getBestTopic(): Promise<string | null> {
-    try {
-      // Try DB first
-      const [best] = await db.select()
-        .from(viralTopics)
-        .where(lt(viralTopics.usedCount, 3))
-        .orderBy(desc(viralTopics.viralScore))
-        .limit(1);
-
-      if (best) {
-        await db.update(viralTopics)
-          .set({ usedCount: (best.usedCount || 0) + 1 })
-          .where(eq(viralTopics.id, best.id));
-        return best.topic;
-      }
-
-      // Fallback to cache
-      return topicCache.getRandom();
-    } catch (error) {
-      log(`[TopicEngine] Error getting best topic: ${error}`);
-      return topicCache.getRandom();
-    }
+    const batch = await this.generateTopicBatch(1);
+    return batch[0] || topicCache.getRandom();
   }
 
   private async refreshCache(): Promise<void> {
-    try {
-      const topics = await db.select()
-        .from(viralTopics)
-        .orderBy(desc(viralTopics.viralScore))
-        .limit(100);
-      
-      topicCache.update(topics);
-      log(`[TopicEngine] Cache updated with ${topicCache.size} topics`);
-    } catch (error) {
-      log(`[TopicEngine] Error refreshing cache: ${error}`);
-    }
+    const topics = await db.select()
+      .from(viralTopics)
+      .orderBy(desc(viralTopics.viralScore))
+      .limit(100);
+    topicCache.update(topics);
   }
 }
 

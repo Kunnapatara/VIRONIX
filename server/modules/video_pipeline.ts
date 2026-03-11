@@ -18,9 +18,8 @@ export class VideoPipeline {
       const pattern = VIRAL_PATTERNS[randomInt(0, VIRAL_PATTERNS.length)];
 
       // 3. Generate Vironix Script (Deadpan Logic)
-      const vironixScript = vironixScriptEngine.generateVironixScript();
+      const vironixScript = vironixScriptEngine.generateVironixScript(topic);
       
-      // Problem 1 Fix: script stores Hook + Loop, dialogueJson stores the full dialogue
       const scriptForStorage = vironixScriptEngine.formatForStorage(vironixScript);
       const dialogueJson = JSON.stringify(vironixScript.dialogue);
 
@@ -40,7 +39,7 @@ export class VideoPipeline {
         trendTopic: topic
       });
 
-      // 5. Narration (TTS) - Use full dialogue for narration
+      // 5. Narration (TTS)
       const fullTextForTTS = `${vironixScript.hook} ${vironixScript.dialogue.map(d => d.line).join(" ")} ${vironixScript.loopEnding}`;
       await generateNarration(fullTextForTTS, video.id!);
 
