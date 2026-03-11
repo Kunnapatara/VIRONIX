@@ -9,6 +9,7 @@ export const videos = pgTable("videos", {
   dialogueJson: text("dialogue_json"), // Stores the structured dialogue
   viralScore: integer("viral_score").notNull(),
   status: text("status").notNull().default("pending"), // pending, rendering, ready, uploading, uploaded, failed
+  renderProgress: integer("render_progress").notNull().default(0), // 0-100 progress
   videoUrl: text("video_url"),
   hookUsed: text("hook_used"),
   puzzleUsed: text("puzzle_used"),
@@ -55,7 +56,6 @@ export const viralTopics = pgTable('viral_topics', {
 export const insertVideoSchema = createInsertSchema(videos).omit({ id: true, createdAt: true });
 export const insertTrendSchema = createInsertSchema(trends).omit({ id: true, createdAt: true });
 export const insertAnalyticsSchema = createInsertSchema(analytics).omit({ id: true, createdAt: true });
-export const insertViralTopicSchema = createInsertSchema(viralTopics).omit({ id: true, createdAt: true });
 
 export type Video = typeof videos.$inferSelect;
 export type InsertVideo = z.infer<typeof insertVideoSchema>;
@@ -67,7 +67,6 @@ export type Analytics = typeof analytics.$inferSelect;
 export type InsertAnalytics = z.infer<typeof insertAnalyticsSchema>;
 
 export type ViralTopic = typeof viralTopics.$inferSelect;
-export type NewViralTopic = z.infer<typeof insertViralTopicSchema>;
 
 export type VideoResponse = Video;
 export type TrendResponse = Trend;

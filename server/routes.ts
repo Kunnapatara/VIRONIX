@@ -3,7 +3,8 @@ import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
-import { workerPool } from "./modules/worker_pool";
+import { renderQueue } from "./modules/render_queue";
+import { videoPipeline } from "./modules/video_pipeline";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -19,10 +20,13 @@ export async function registerRoutes(
     try {
       const input = api.videos.generate.input?.parse(req.body) || { count: 100 };
       
-      res.status(200).json({ message: `Starting autonomous generation of ${input.count} videos` });
-      
-      // Start the worker pool in the background
-      workerPool.runBatch(input.count);
+      // Batch Generation
+      for (let i = 0; i < input.count; i++) {
+        const videoId = await videoPipeline.createInitialRecord(i + 1);
+        renderQueue.add(videoId);
+      }
+
+      res.status(200).json({ message: `Started batch generation of ${input.count} videos` });
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({
@@ -32,6 +36,17 @@ export async function registerRoutes(
       }
       throw err;
     }
+  });
+
+  app.get("/api/videos/progress", async (req, res) => {
+    const videosList = await storage.getVideos();
+    const progress = videosList.map(v => ({
+      id: v.id,
+      status: v.status,
+      renderProgress: v.renderProgress,
+      videoUrl: v.videoUrl
+    }));
+    res.json(progress);
   });
 
   app.post(api.videos.uploadQueue.path, async (req, res) => {

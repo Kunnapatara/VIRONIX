@@ -5,21 +5,29 @@ import { UploadQueue } from "@/components/UploadQueue";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { BrutalButton } from "@/components/BrutalComponents";
 import { useGenerateVideos } from "@/hooks/use-videos";
-import { Factory, Sparkles } from "lucide-react";
+import { Factory, Sparkles, ChevronDown } from "lucide-react";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export default function Dashboard() {
   const { mutate: generateVideos, isPending } = useGenerateVideos();
   const { toast } = useToast();
+  const [batchSize, setBatchSize] = useState(100);
 
   const handleGenerate = () => {
-    generateVideos(100, {
+    generateVideos(batchSize, {
       onSuccess: () => {
         toast({
           title: "Factory Started!",
-          description: "Generating 100 viral videos. Watch the stats update.",
-          className: "border-4 border-black rounded-xl shadow-[4px_4px_0_0_#000] bg-muted font-bold",
+          description: `Generating ${batchSize} viral videos. Watch the stats update.`,
+          className: "brutal-border brutal-shadow bg-muted font-bold",
         });
       },
       onError: (error) => {
@@ -27,7 +35,7 @@ export default function Dashboard() {
           title: "Error starting factory",
           description: error.message,
           variant: "destructive",
-          className: "border-4 border-black rounded-xl shadow-[4px_4px_0_0_#000] font-bold",
+          className: "brutal-border brutal-shadow font-bold",
         });
       }
     });
@@ -49,21 +57,42 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <motion.div 
-          animate={isPending ? { scale: [1, 1.05, 1], rotate: [0, -2, 2, 0] } : {}}
-          transition={{ repeat: Infinity, duration: 2 }}
-        >
-          <BrutalButton 
-            variant="muted" 
-            size="xl" 
-            onClick={handleGenerate}
-            disabled={isPending}
-            className="group"
+        <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <BrutalButton variant="white" size="md" className="gap-2">
+                {batchSize} Videos <ChevronDown size={16} />
+              </BrutalButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="brutal-border brutal-shadow bg-white">
+              {[1, 5, 10, 20, 50, 100].map(size => (
+                <DropdownMenuItem 
+                  key={size} 
+                  onClick={() => setBatchSize(size)}
+                  className="font-bold hover:bg-primary hover:text-white cursor-pointer"
+                >
+                  {size} Videos
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <motion.div 
+            animate={isPending ? { scale: [1, 1.05, 1], rotate: [0, -2, 2, 0] } : {}}
+            transition={{ repeat: Infinity, duration: 2 }}
           >
-            <Sparkles className="text-accent group-hover:animate-spin" />
-            {isPending ? "Generating 100 Videos..." : "Generate 100 Videos"}
-          </BrutalButton>
-        </motion.div>
+            <BrutalButton 
+              variant="muted" 
+              size="xl" 
+              onClick={handleGenerate}
+              disabled={isPending}
+              className="group"
+            >
+              <Sparkles className="text-accent group-hover:animate-spin" />
+              {isPending ? "Generating..." : `Generate ${batchSize} Videos`}
+            </BrutalButton>
+          </motion.div>
+        </div>
       </header>
 
       {/* Stats Row */}

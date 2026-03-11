@@ -15,6 +15,7 @@ export interface IStorage {
   getVideos(): Promise<VideoResponse[]>;
   createVideo(video: InsertVideo): Promise<VideoResponse>;
   updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse>;
+  updateVideoProgress(id: number, progress: number): Promise<VideoResponse>;
   getUploadQueue(): Promise<VideoResponse[]>;
   getAnalytics(): Promise<{ totalVideos: number; bestViralScore: number; videosReady: number; videosUploaded: number; uploadQueue: number; averageScore: number }>;
   getViralTrendAnalysis(): Promise<any>;
@@ -41,7 +42,13 @@ export class DatabaseStorage implements IStorage {
   async updateVideoStatus(id: number, status: string, videoUrl?: string): Promise<VideoResponse> {
     const updateData: any = { status };
     if (videoUrl) updateData.videoUrl = videoUrl;
+    if (status === 'ready') updateData.renderProgress = 100;
     const [updated] = await db.update(videos).set(updateData).where(eq(videos.id, id)).returning();
+    return updated;
+  }
+
+  async updateVideoProgress(id: number, progress: number): Promise<VideoResponse> {
+    const [updated] = await db.update(videos).set({ renderProgress: progress }).where(eq(videos.id, id)).returning();
     return updated;
   }
 
