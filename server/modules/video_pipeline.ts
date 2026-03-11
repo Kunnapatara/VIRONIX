@@ -20,12 +20,16 @@ export class VideoPipeline {
 
       // 3. Generate Vironix Script (Deadpan Logic)
       const vironixScript = vironixScriptEngine.generateVironixScript();
-      const formattedScript = vironixScriptEngine.formatForStorage(vironixScript);
+      
+      // Problem 1 Fix: script stores Hook + Loop, dialogueJson stores the full dialogue
+      const scriptForStorage = vironixScriptEngine.formatForStorage(vironixScript);
+      const dialogueJson = JSON.stringify(vironixScript.dialogue);
 
       // 4. Create Video Record
       const video = await storage.createVideo({
         title: `${pattern.name}: ${topTrend.topic} #${videoId}`,
-        script: formattedScript,
+        script: scriptForStorage,
+        dialogueJson: dialogueJson,
         viralScore: vironixScript.viralScore,
         status: "rendering",
         hookUsed: vironixScript.hook,
@@ -37,16 +41,17 @@ export class VideoPipeline {
         trendTopic: topTrend.topic
       });
 
-      // 5. Narration (TTS)
-      await generateNarration(formattedScript, video.id!);
+      // 5. Narration (TTS) - Use full dialogue for narration
+      const fullTextForTTS = `${vironixScript.hook} ${vironixScript.dialogue.map(d => d.line).join(" ")} ${vironixScript.loopEnding}`;
+      await generateNarration(fullTextForTTS, video.id!);
 
       // 6. Subtitles
-      subtitleEngine.generateSRT(formattedScript, video.id!);
+      subtitleEngine.generateSRT(fullTextForTTS, video.id!);
 
       // 7. Render Video
       const videoPath = await renderVideoFFmpeg({
         title: video.title,
-        script: formattedScript,
+        script: fullTextForTTS,
         hook: vironixScript.hook,
         puzzle: "Logic Conflict",
         commentBait: "Comment your answer!"

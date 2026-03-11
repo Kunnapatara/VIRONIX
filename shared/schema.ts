@@ -1,11 +1,12 @@
-import { pgTable, text, serial, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 export const videos = pgTable("videos", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
-  script: text("script").notNull(),
+  script: text("script").notNull(), // Now stores Hook + Loop
+  dialogueJson: text("dialogue_json"), // Stores the structured dialogue
   viralScore: integer("viral_score").notNull(),
   status: text("status").notNull().default("pending"), // pending, rendering, ready, uploading, uploaded, failed
   videoUrl: text("video_url"),
